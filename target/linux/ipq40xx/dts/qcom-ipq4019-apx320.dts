@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later OR MIT
-// Sophos APX320 (Phase A port - RAM boot / bringup)
-// Hardware facts: Sophos vendor DTS (linux-3.14.43) + stock DTB (poc/loot/sophos_image.bin fdt@1)
+// Sophos APX320
+// Hardware description based on the Sophos vendor DTS (linux-3.14.43) and on
+// checks against the stock firmware. Flash installation is not supported yet:
+// the stock U-Boot only boots Sophos-signed images.
 
 #include "qcom-ipq4019.dtsi"
 #include <dt-bindings/gpio/gpio.h>
@@ -139,8 +141,10 @@
 		};
 	};
 
-	/* MDIO pins not present in vendor APX320 DTS; common IPQ4019 mapping kept as
-	 * a starting point. If Ethernet/MDIO probing fails, validate on hardware.
+	/* Common IPQ4019 MDIO pinmux. Not referenced: the vendor APX320 DTS has no
+	 * MDIO pinmux either, and the MDIO bus and the AR8035 are detected without
+	 * claiming these pins. Whether the bootloader leaves them configured has
+	 * not been checked.
 	 */
 	mdio_pins: mdio_pinmux {
 		mux_mdio {
@@ -171,7 +175,10 @@
 	pinctrl-names = "default";
 	status = "okay";
 
-	/* Vendor DTS: atmel,at97sc3204t @0x29, reset-gpio = gpio18 */
+	/* Vendor DTS: atmel,at97sc3204t @0x29, reset-gpio = gpio18. The stock U-Boot
+	 * releases the reset line before starting Linux. The driver binds at this
+	 * address, but its first transfer fails (error -6).
+	 */
 	tpm@29 {
 		compatible = "atmel,at97sc3204t";
 		reg = <0x29>;
@@ -294,13 +301,12 @@
 	status = "okay";
 
 	/*
-	 * TODO (CRITICAL before flash): confirm real NAND/UBI layout from stock U-Boot.
-	 * Evidence so far:
-	 * - vendor DTS: qcom,msm-nand, one partition "rootfs" reg = <0x0 0x20000000>
-	 * - POC U-Boot dump used: ubi part rootfs; ubi read image/config
-	 * - dumped UBI volumes seen in POC: "image" and "config" (sizes 67,170,304 / 12,697,600 bytes dumped)
-	 *
-	 * This placeholder keeps a single UBI partition and MUST be validated before sysupgrade.
+	 * Stock uses the whole NAND as one UBI partition ("rootfs"), kept here as "ubi".
+	 * Stock UBI volumes (inspected read-only): "image" and "image_backup" (64 MiB
+	 * each, holding the Sophos-signed FIT), "config" (12 MiB) and "download"
+	 * (100 MiB). The stock U-Boot boots the signed FIT from these volumes, so
+	 * OpenWrt cannot be booted from flash yet. Do not write to this partition:
+	 * no OpenWrt flash layout has been designed.
 	 */
 	nand@0 {
 		partitions {
@@ -318,14 +324,12 @@
 
 &mdio {
 	status = "okay";
-	/* Vendor APX320 DTS does not declare MDIO pinmux; do not claim mdio_pins
-	 * during bringup (caused -EBUSY / MDIO bus registration failure before).
-	 */
-
-	/* Vendor/stock DTB exposed ethernet-phy@0..@4 and edma reported phy_mdio_addr=0.
-	 * APX320 appears to use PSGMII_RGMII5 with an external PHY at MDIO addr 0.
-	 * Model as external PHY (fritzrepeater-1200 pattern) instead of the internal
-	 * qca8075 package. Validate on hardware.
+	/* No MDIO pinmux is claimed; the MDIO bus registers without it.
+	 *
+	 * Vendor/stock DTB exposed ethernet-phy@0..@4 and edma reported phy_mdio_addr=0.
+	 * APX320 uses PSGMII_RGMII5 with an external AR8035 at MDIO address 0
+	 * (detected as 90000.mdio-1:00). It is modelled as an external PHY
+	 * (fritzrepeater-1200 pattern) instead of the internal qca8075 package.
 	 */
 	ethphy: ethernet-phy@0 {
 		reg = <0>;
@@ -352,8 +356,9 @@
  * - switch_cpu_bmp = 0x1, lan_bmp = 0x1e, wan_bmp = 0x20
  * - edma wan_port_id_mask = 0x10, phy_mdio_addr = 0, poll_required = 1
  *
- * Mainline mapping assumption for bringup: external PHY@0 on RGMII (swport5).
- * Validate on hardware (link/speed/LEDs). */
+ * Mainline mapping: external PHY@0 on RGMII (swport5). Validated by booting
+ * from RAM: 1 Gbps/full link and traffic over the LAN port. The behaviour of
+ * the port LEDs has not been checked. */
 &swport5 {
 	status = "okay";
 	label = "lan";
@@ -361,6 +366,17 @@
 	phy-mode = "rgmii-id";
 };
 
+/*
+ * Radio 1 (5 GHz): the ART calibration at 0x5000 covers only 5150-5330 MHz
+ * (channels 36-64). ath10k reports the calibrated range from the firmware
+ * (WMI service ready event) and marks channels outside it disabled, so
+ * channels 100-177 are unavailable by design. The stock firmware reads the
+ * same calibration (ath_hal: /tmp/wifi1.caldata) and its umac driver applies
+ * the same restriction ("Board was not calibrated with this feature").
+ * Radio 0 uses the 2.4 GHz calibration at 0x1000; the vendor keeps a second
+ * 5 GHz calibration for radio 0 at 0x9000 ("radio0_select_5g" mode), unused
+ * in the default configuration.
+ */
 &wifi0 {
 	status = "okay";
 	nvmem-cell-names = "pre-calibration";

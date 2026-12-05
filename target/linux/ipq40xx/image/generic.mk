@@ -1280,9 +1280,11 @@ define Device/sophos_apx320
 	SOC := qcom-ipq4019
 	BLOCKSIZE := 128k
 	PAGESIZE := 2048
-	# Phase A: build initramfs for RAM boot first (stock U-Boot rejects signed FITs).
-	# Flash/sysupgrade layout is provisional until NAND/UBI layout is confirmed from stock dumps.
-	DEVICE_PACKAGES := kmod-tpm-i2c-atmel kmod-ath10k-ct ath10k-firmware-qca4019-ct
+	# Flash installation is not supported yet: the stock U-Boot rejects FIT
+	# images that are not signed by Sophos. So far the initramfs image is
+	# started over TFTP as a legacy uImage with a separate device tree; the
+	# UBI images are untested and must not be flashed.
+	DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca4019-ct
 endef
 TARGET_DEVICES += sophos_apx320
 
