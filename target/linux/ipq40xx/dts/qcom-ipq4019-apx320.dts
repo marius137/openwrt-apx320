@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+// Sophos APX320 (Phase A port - RAM boot / bringup)
+// Hardware facts: Sophos vendor DTS (linux-3.14.43) + stock DTB (poc/loot/sophos_image.bin fdt@1)
+
+#include "qcom-ipq4019.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+#include <dt-bindings/soc/qcom,tcsr.h>
+
+/ {
+	model = "Sophos APX320";
+	compatible = "sophos,apx320", "qcom,ipq4019";
+
+	aliases {
+		led-boot = &led_green;
+		led-failsafe = &led_red;
+		led-running = &led_green;
+		led-upgrade = &led_red;
+		label-mac-device = &gmac;
+		ethernet0 = &gmac;
+	};
+
+	chosen {
+		/* Console confirmed by POC (stock U-Boot / mainline). */
+		bootargs-append = " clk_ignore_unused";
+	};
+
+	memory {
+		device_type = "memory";
+		reg = <0x80000000 0x20000000>; /* 512 MB */
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* Vendor/stock DTB reserved regions. rsvd2 omitted: stock range
+		 * (0x87b00000, 0x500000) overlaps mainline smem/tz reservations
+		 * (0x87e00000+) and caused overlap warnings on boot.
+		 */
+		rsvd1@87000000 {
+			reg = <0x87000000 0x500000>;
+			no-map;
+		};
+
+		wifi_dump@87500000 {
+			reg = <0x87500000 0x600000>;
+			no-map;
+		};
+	};
+
+	soc {
+		tcsr@1949000 {
+			compatible = "qcom,tcsr";
+			reg = <0x1949000 0x100>;
+			qcom,wifi_glb_cfg = <TCSR_WIFI_GLB_CFG>;
+		};
+
+		tcsr@194b000 {
+			compatible = "qcom,tcsr";
+			reg = <0x194b000 0x100>;
+			qcom,usb-hsphy-mode-select = <TCSR_USB_HSPHY_HOST_MODE>;
+		};
+
+		ess_tcsr@1953000 {
+			compatible = "qcom,tcsr";
+			reg = <0x1953000 0x1000>;
+			qcom,ess-interface-select = <TCSR_ESS_PSGMII_RGMII5>;
+		};
+
+		tcsr@1957000 {
+			compatible = "qcom,tcsr";
+			reg = <0x1957000 0x100>;
+			qcom,wifi_noc_memtype_m0_m2 = <TCSR_WIFI_NOC_MEMTYPE_M0_M2>;
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		reset {
+			label = "reset";
+			gpios = <&tlmm 41 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led_green: green {
+			function = LED_FUNCTION_POWER;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&tlmm 40 GPIO_ACTIVE_HIGH>;
+			default-state = "on";
+		};
+
+		led_red: red {
+			function = LED_FUNCTION_STATUS;
+			color = <LED_COLOR_ID_RED>;
+			gpios = <&tlmm 39 GPIO_ACTIVE_HIGH>;
+			panic-indicator;
+		};
+	};
+};
+
+&watchdog {
+	status = "okay";
+};
+
+&prng {
+	status = "okay";
+};
+
+&tlmm {
+	serial_0_pins: serial_0_pinmux {
+		mux {
+			pins = "gpio16", "gpio17";
+			function = "blsp_uart0";
+			bias-disable;
+		};
+	};
+
+	i2c_0_pins: i2c_0_pinmux {
+		mux {
+			pins = "gpio20", "gpio21";
+			function = "blsp_i2c0";
+			bias-disable;
+		};
+	};
+
+	spi_0_pins: spi_0_pinmux {
+		mux {
+			pins = "gpio12", "gpio13", "gpio14", "gpio15";
+			function = "blsp_spi0";
+			bias-disable;
+		};
+	};
+
+	/* MDIO pins not present in vendor APX320 DTS; common IPQ4019 mapping kept as
+	 * a starting point. If Ethernet/MDIO probing fails, validate on hardware.
+	 */
+	mdio_pins: mdio_pinmux {
+		mux_mdio {
+			pins = "gpio6";
+			function = "mdio";
+			bias-pull-up;
+		};
+		mux_mdc {
+			pins = "gpio7";
+			function = "mdc";
+			bias-pull-up;
+		};
+	};
+};
+
+&blsp_dma {
+	status = "okay";
+};
+
+&blsp1_uart1 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&blsp1_i2c3 {
+	pinctrl-0 = <&i2c_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	/* Vendor DTS: atmel,at97sc3204t @0x29, reset-gpio = gpio18 */
+	tpm@29 {
+		compatible = "atmel,at97sc3204t";
+		reg = <0x29>;
+	};
+};
+
+&blsp1_spi1 {
+	pinctrl-0 = <&spi_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <24000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			/* Confirmed from stock APX320 /proc/mtd + U-Boot env:
+			 * mtd1 SBL1 0x40000, mtd2 MIBIB 0x20000, mtd3 QSEE 0x60000,
+			 * mtd4 CDT 0x10000, mtd5 DDRPARAMS 0x10000, mtd6 APPSBLENV 0x10000,
+			 * mtd7 ART 0x10000, mtd8 APPSBL 0xa0000, mtd9 stat_cfg 0x60000,
+			 * mtd10 dyn_cfg 0x100000, mtd11 dyn_cfg_backup 0x100000.
+			 * Stock extract_caldata (APX320): ART wifi0_2G@0x1000, wifi1@0x5000, wifi0_5G@0x9000.
+			 */
+			partition@0 {
+				label = "SBL1";
+				reg = <0x00000000 0x00040000>;
+				read-only;
+			};
+
+			partition@40000 {
+				label = "MIBIB";
+				reg = <0x00040000 0x00020000>;
+				read-only;
+			};
+
+			partition@60000 {
+				label = "QSEE";
+				reg = <0x00060000 0x00060000>;
+				read-only;
+			};
+
+			partition@c0000 {
+				label = "CDT";
+				reg = <0x000c0000 0x00010000>;
+				read-only;
+			};
+
+			partition@d0000 {
+				label = "DDRPARAMS";
+				reg = <0x000d0000 0x00010000>;
+				read-only;
+			};
+
+			partition@e0000 {
+				label = "APPSBLENV";
+				reg = <0x000e0000 0x00010000>;
+			};
+
+			partition@f0000 {
+				label = "ART";
+				reg = <0x000f0000 0x00010000>;
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					precal_art_1000: precal@1000 {
+						reg = <0x1000 0x2f20>;
+					};
+
+					precal_art_5000: precal@5000 {
+						reg = <0x5000 0x2f20>;
+					};
+
+					precal_art_9000: precal@9000 {
+						reg = <0x9000 0x2f20>;
+					};
+				};
+			};
+
+			partition@100000 {
+				label = "APPSBL";
+				reg = <0x00100000 0x000a0000>;
+				read-only;
+			};
+
+			partition@1a0000 {
+				label = "stat_cfg";
+				reg = <0x001a0000 0x00060000>;
+				read-only;
+			};
+
+			partition@200000 {
+				label = "dyn_cfg";
+				reg = <0x00200000 0x00100000>;
+				read-only;
+			};
+
+			partition@300000 {
+				label = "dyn_cfg_backup";
+				reg = <0x00300000 0x00100000>;
+				read-only;
+			};
+		};
+	};
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+&nand {
+	status = "okay";
+
+	/*
+	 * TODO (CRITICAL before flash): confirm real NAND/UBI layout from stock U-Boot.
+	 * Evidence so far:
+	 * - vendor DTS: qcom,msm-nand, one partition "rootfs" reg = <0x0 0x20000000>
+	 * - POC U-Boot dump used: ubi part rootfs; ubi read image/config
+	 * - dumped UBI volumes seen in POC: "image" and "config" (sizes 67,170,304 / 12,697,600 bytes dumped)
+	 *
+	 * This placeholder keeps a single UBI partition and MUST be validated before sysupgrade.
+	 */
+	nand@0 {
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "ubi";
+				reg = <0x00000000 0x20000000>;
+			};
+		};
+	};
+};
+
+&mdio {
+	status = "okay";
+	/* Vendor APX320 DTS does not declare MDIO pinmux; do not claim mdio_pins
+	 * during bringup (caused -EBUSY / MDIO bus registration failure before).
+	 */
+
+	/* Vendor/stock DTB exposed ethernet-phy@0..@4 and edma reported phy_mdio_addr=0.
+	 * APX320 appears to use PSGMII_RGMII5 with an external PHY at MDIO addr 0.
+	 * Model as external PHY (fritzrepeater-1200 pattern) instead of the internal
+	 * qca8075 package. Validate on hardware.
+	 */
+	ethphy: ethernet-phy@0 {
+		reg = <0>;
+	};
+
+	ethernet-phy-package@0 {
+		status = "disabled";
+	};
+};
+
+&gmac {
+	status = "okay";
+};
+
+&switch {
+	status = "okay";
+
+	/delete-property/ psgmii-ethphy;
+};
+
+/* Stock/vendor DTB evidence (APX320):
+ * - ess-interface-select = PSGMII_RGMII5 (0x1)
+ * - switch_mac_mode = 0x3
+ * - switch_cpu_bmp = 0x1, lan_bmp = 0x1e, wan_bmp = 0x20
+ * - edma wan_port_id_mask = 0x10, phy_mdio_addr = 0, poll_required = 1
+ *
+ * Mainline mapping assumption for bringup: external PHY@0 on RGMII (swport5).
+ * Validate on hardware (link/speed/LEDs). */
+&swport5 {
+	status = "okay";
+	label = "lan";
+	phy-handle = <&ethphy>;
+	phy-mode = "rgmii-id";
+};
+
+&wifi0 {
+	status = "okay";
+	nvmem-cell-names = "pre-calibration";
+	nvmem-cells = <&precal_art_1000>;
+};
+
+&wifi1 {
+	status = "okay";
+	nvmem-cell-names = "pre-calibration";
+	nvmem-cells = <&precal_art_5000>;
+};

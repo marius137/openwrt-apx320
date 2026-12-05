@@ -244,6 +244,11 @@ platform_do_upgrade() {
 		fwtool -q -t -i /dev/null "$1" || true
 		nand_do_upgrade "$1"
 		;;
+	sophos,apx320)
+		# PROVISIONAL: NAND/UBI layout not fully confirmed from stock dumps.
+		CI_UBIPART="ubi"
+		nand_do_upgrade "$1"
+		;;
 	teltonika,rutx10|\
 	teltonika,rutx50|\
 	zte,mf18a|\

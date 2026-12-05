@@ -1272,6 +1272,20 @@ define Device/sophos_apx120
 endef
 TARGET_DEVICES += sophos_apx120
 
+define Device/sophos_apx320
+	$(call Device/FitImage)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := Sophos
+	DEVICE_MODEL := APX320
+	SOC := qcom-ipq4019
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	# Phase A: build initramfs for RAM boot first (stock U-Boot rejects signed FITs).
+	# Flash/sysupgrade layout is provisional until NAND/UBI layout is confirmed from stock dumps.
+	DEVICE_PACKAGES := kmod-tpm-i2c-atmel kmod-ath10k-ct ath10k-firmware-qca4019-ct
+endef
+TARGET_DEVICES += sophos_apx320
+
 define Device/teltonika_rutx10
 	$(call Device/FitImage)
 	$(call Device/UbiFit)

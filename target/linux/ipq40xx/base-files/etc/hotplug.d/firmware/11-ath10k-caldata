@@ -79,6 +79,10 @@ case "$FIRMWARE" in
 		caldata_extract "0:ART" 0x1000 0x2f20
 		ath10k_patch_mac $(macaddr_add $(mtd_get_mac_binary "0:CONFIG" 0x0) 2)
 		;;
+	sophos,apx320)
+		# Stock APX320 extract_caldata: wifi0_2G from ART @0x1000 (bs=32 skip=128 count=377)
+		caldata_extract "ART" 0x1000 0x2f20
+		;;
 	zyxel,nbg6617|\
 	zyxel,wre6606)
 		caldata_extract "ART" 0x1000 0x2f20
@@ -146,6 +150,10 @@ case "$FIRMWARE" in
 	teltonika,rutx50)
 		caldata_extract "0:ART" 0x5000 0x2f20
 		ath10k_patch_mac $(macaddr_add $(mtd_get_mac_binary "0:CONFIG" 0x0) 3)
+		;;
+	sophos,apx320)
+		# Stock APX320 extract_caldata: wifi1 from ART @0x5000 (bs=32 skip=640 count=377)
+		caldata_extract "ART" 0x5000 0x2f20
 		;;
 	zyxel,nbg6617|\
 	zyxel,wre6606)
