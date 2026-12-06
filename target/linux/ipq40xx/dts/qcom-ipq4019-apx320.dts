@@ -24,8 +24,12 @@
 	};
 
 	chosen {
-		/* Console confirmed by POC (stock U-Boot / mainline). */
-		bootargs-append = " clk_ignore_unused";
+		/* Appended to whatever the bootloader passes; the values below win
+		 * (last occurrence takes precedence). Root is the "rootfs" UBI
+		 * volume (id 1); the kernel auto-creates its ubiblock device and
+		 * the overlay goes to the auto-created "rootfs_data" volume.
+		 */
+		bootargs-append = " console=ttyMSM0,115200n8 ubi.mtd=ubi root=/dev/ubiblock0_1 rootwait clk_ignore_unused";
 	};
 
 	memory {

@@ -26,15 +26,6 @@ Once this is done. Retry.
 EOF
 		return 1
 		;;
-	sophos,apx320)
-		cat << EOF
-Sysupgrade is not supported on the Sophos APX320 yet.
-
-The stock U-Boot only boots Sophos-signed images and there is no
-flash layout for OpenWrt yet. Nothing has been written.
-EOF
-		return 1
-		;;
 	zte,mf18a|\
 	zte,mf282plus|\
 	zte,mf286d|\
@@ -254,9 +245,8 @@ platform_do_upgrade() {
 		nand_do_upgrade "$1"
 		;;
 	sophos,apx320)
-		# Flashing is not supported yet (platform_check_image refuses the
-		# image). Do not fall through to the default handler here.
-		return 1
+		CI_UBIPART="ubi"
+		nand_do_upgrade "$1"
 		;;
 	teltonika,rutx10|\
 	teltonika,rutx50|\
