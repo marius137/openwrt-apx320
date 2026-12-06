@@ -41,25 +41,16 @@
 		reg = <0x80000000 0x20000000>; /* 512 MB */
 	};
 
-	reserved-memory {
-		#address-cells = <1>;
-		#size-cells = <1>;
-		ranges;
-
-		/* Vendor/stock DTB reserved regions. rsvd2 omitted: stock range
-		 * (0x87b00000, 0x500000) overlaps mainline smem/tz reservations
-		 * (0x87e00000+) and caused overlap warnings on boot.
-		 */
-		rsvd1@87000000 {
-			reg = <0x87000000 0x500000>;
-			no-map;
-		};
-
-		wifi_dump@87500000 {
-			reg = <0x87500000 0x600000>;
-			no-map;
-		};
-	};
+	/* Reserved memory: only the dtsi's smem@87e00000 and tz@87e80000 apply.
+	 * The vendor QSDK layout had rsvd1@87000000 ("reserved for other
+	 * subsystem") and wifi_dump@87500000 on top; both are dropped:
+	 * no mainline driver references them, no ipq40xx board in the tree
+	 * defines them (the sibling APX120 does not either), and rsvd1 could
+	 * never actually be reserved anyway - the stock U-Boot places the DTB
+	 * at 0x871e8000 inside the region, so the early nomap reservation
+	 * failed with -EBUSY (the 5 MiB were ordinary Linux RAM throughout
+	 * the entire bring-up with working radios on both units).
+	 */
 
 	soc {
 		tcsr@1949000 {
