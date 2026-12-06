@@ -1280,11 +1280,13 @@ define Device/sophos_apx320
 	SOC := qcom-ipq4019
 	BLOCKSIZE := 128k
 	PAGESIZE := 2048
-	# Flash installation is not supported yet: the stock U-Boot rejects FIT
-	# images that are not signed by Sophos. So far the initramfs image is
-	# started over TFTP as a legacy uImage with a separate device tree; the
-	# UBI images are untested and must not be flashed.
-	DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca4019-ct
+	# Installation requires the one-byte bootloader signature patch (stock
+	# U-Boot rejects unsigned FIT images); see out/PATCH_STOCK_NOR.md and
+	# the public install guide. The UBI factory image and the sysupgrade
+	# path are hardware-validated on two units.
+	# LuCI is shipped in the image so it survives sysupgrades (installed
+	# packages are not kept - only the /etc/config keep list is).
+	DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca4019-ct luci
 endef
 TARGET_DEVICES += sophos_apx320
 
