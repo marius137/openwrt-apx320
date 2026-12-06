@@ -367,8 +367,8 @@
  * - edma wan_port_id_mask = 0x10, phy_mdio_addr = 0, poll_required = 1
  *
  * Mainline mapping: external PHY@0 on RGMII (swport5). Validated (RAM and
- * flash boot): 1 Gbps/full link and traffic over the LAN port. The behaviour
- * of the port LEDs has not been checked. */
+ * flash boot): 1 Gbps/full link and traffic over the LAN port. The RJ45 jack
+ * has no LEDs. */
 &swport5 {
 	status = "okay";
 	label = "lan";
