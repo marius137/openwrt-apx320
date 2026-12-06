@@ -174,10 +174,28 @@
 	pinctrl-names = "default";
 	status = "okay";
 
-	/* Vendor DTS: atmel,at97sc3204t @0x29, reset-gpio = gpio18. The stock U-Boot
-	 * releases the reset line before starting Linux. The driver binds at this
-	 * address, but its first transfer fails (error -6); the atmel I2C TPM driver
-	 * is therefore not shipped in the image. The node is kept for documentation.
+	/* Vendor DTS: atmel,at97sc3204t @0x29 on blsp1_i2c3 (GPIO20/21, func
+	 * blsp_i2c0), reset on gpio18 (TPM_RESET_L, active low; stock U-Boot
+	 * pulses it low->high at every board_init, and the vendor kernel's
+	 * tpm_i2c_atmel driver re-pulses it at probe time).
+	 *
+	 * Investigated to a definitive conclusion: no live chip is present on
+	 * this bus. A userspace bit-bang probe on the pins themselves (after
+	 * the vendor-exact reset pulse) shows idle levels 1/1 (pull-ups
+	 * present, nothing holds the bus) but no device ACKs at 0x29 or any
+	 * other address on 0x08..0x77, in either SDA/SCL order. The vendor
+	 * firmware never exercises the TPM either: Sophos's own U-Boot clock
+	 * modification enables the wrong QUP's I2C clock, so its TPM stack
+	 * times out before reaching the wire. The complete stock GPIO table
+	 * names every other pin (including this reset) but has no TPM power
+	 * or enable pin, and no Sophos APX320 specification advertises a TPM.
+	 * The PCB routes the footprint; the chip is not populated or never
+	 * powered. Driver not shipped; node kept for documentation.
+	 *
+	 * Other vendor-named pins not used by this port (for reference):
+	 * gpio19 CHIP_RST_OUT, gpio42 BT_PRIORITY, gpio43 BT_ZB_ACTIVE,
+	 * gpio48 BT_RESET (the BLE radio is a BT/ZigBee combo chip),
+	 * gpio50 PHY_INTn, gpio61 2G_5G_SEL, gpio68 SW_RST_L.
 	 */
 	tpm@29 {
 		compatible = "atmel,at97sc3204t";
