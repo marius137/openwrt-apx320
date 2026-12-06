@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 // Sophos APX320
 // Hardware description based on the Sophos vendor DTS (linux-3.14.43) and on
-// checks against the stock firmware. Flash installation is not supported yet:
-// the stock U-Boot only boots Sophos-signed images.
+// checks against the stock firmware.
+//
+// Flash installation: clean-slate UBI layout ("kernel"/"rootfs"/"rootfs_data"),
+// installed from a RAM-booted image (see out/INSTALL.md). Prerequisite: the
+// stock U-Boot needs a one-byte patch to its embedded control tree to accept
+// unsigned FIT images (out/patch_stock_nor.py, out/PATCH_STOCK_NOR.md).
 
 #include "qcom-ipq4019.dtsi"
 #include <dt-bindings/gpio/gpio.h>
@@ -181,7 +185,8 @@
 
 	/* Vendor DTS: atmel,at97sc3204t @0x29, reset-gpio = gpio18. The stock U-Boot
 	 * releases the reset line before starting Linux. The driver binds at this
-	 * address, but its first transfer fails (error -6).
+	 * address, but its first transfer fails (error -6); the atmel I2C TPM driver
+	 * is therefore not shipped in the image. The node is kept for documentation.
 	 */
 	tpm@29 {
 		compatible = "atmel,at97sc3204t";
@@ -305,12 +310,13 @@
 	status = "okay";
 
 	/*
-	 * Stock uses the whole NAND as one UBI partition ("rootfs"), kept here as "ubi".
-	 * Stock UBI volumes (inspected read-only): "image" and "image_backup" (64 MiB
-	 * each, holding the Sophos-signed FIT), "config" (12 MiB) and "download"
-	 * (100 MiB). The stock U-Boot boots the signed FIT from these volumes, so
-	 * OpenWrt cannot be booted from flash yet. Do not write to this partition:
-	 * no OpenWrt flash layout has been designed.
+	 * The whole NAND is one UBI partition (stock called it "rootfs"); it carries
+	 * the conventional OpenWrt volumes: "kernel" (id 0, the FIT incl. DTB),
+	 * "rootfs" (id 1, squashfs, mounted via its ubiblock device) and
+	 * "rootfs_data" (autoresize overlay). The clean-slate install replaces the
+	 * stock volumes ("image"/"image_backup"/"config"/"download"); sysupgrade
+	 * uses the standard nand_do_upgrade flow and re-creates the volumes in the
+	 * same order, so the ids match the bootargs.
 	 */
 	nand@0 {
 		partitions {
@@ -360,9 +366,9 @@
  * - switch_cpu_bmp = 0x1, lan_bmp = 0x1e, wan_bmp = 0x20
  * - edma wan_port_id_mask = 0x10, phy_mdio_addr = 0, poll_required = 1
  *
- * Mainline mapping: external PHY@0 on RGMII (swport5). Validated by booting
- * from RAM: 1 Gbps/full link and traffic over the LAN port. The behaviour of
- * the port LEDs has not been checked. */
+ * Mainline mapping: external PHY@0 on RGMII (swport5). Validated (RAM and
+ * flash boot): 1 Gbps/full link and traffic over the LAN port. The behaviour
+ * of the port LEDs has not been checked. */
 &swport5 {
 	status = "okay";
 	label = "lan";
